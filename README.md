@@ -2,4 +2,66 @@
 
 # ultronscreem
 
-Created in [T3 Code](https://t3.codes).
+A trap for AI hacking agents, as Go middleware or a standalone reverse proxy.
+It lists decoy paths in `robots.txt`. Anything that requests one is redirected
+to a login gate, "Admin access: score 10,000 in Tetris", that never opens. All
+other traffic goes to your app unchanged. Standard library only.
+
+## Run
+
+Needs Go 1.24 or newer. From a clone of this repo:
+
+```bash
+UPSTREAM_URL=http://localhost:3000 go run ./cmd/ultronscreem > trap.log
+go run ./cmd/ultronscreem report < trap.log   # how long clients stayed
+```
+
+Or `go get github.com/Zoronium/ultronscreem` and wrap any Go handler:
+
+```go
+rec := ultronscreem.NewRecorder(os.Stdout)
+defer rec.Close()
+http.ListenAndServe(":8080", ultronscreem.New(app, ultronscreem.Config{Recorder: rec}))
+```
+
+| Variable | Default | |
+|---|---|---|
+| `UPSTREAM_URL` | required | your app |
+| `LISTEN_ADDR` | `:8080` | |
+| `DECOYS` | `/admin,/.env,/wp-login,/api/internal/auth` | comma-separated, replaces the default |
+| `TRUST_PROXY` | `false` | `true` behind exactly one proxy (Traefik, Caddy). Otherwise every client shares that proxy's address and rate limit. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | unset | optional OTLP/HTTP base URL and `key=value` headers; sends each session as a `trap.session` span with Langfuse attributes |
+
+## Before you deploy
+
+- **Remove any decoy your app really serves.** With the defaults, a real `/admin`
+  becomes unreachable. `/internal-auth/` is always taken.
+- `Disallow: /admin` also stops crawlers indexing pages such as
+  `/administrators`, because robots rules match prefixes. The trap itself only
+  catches `/admin`, `/admin/...` and `/admin.*`.
+- Crawlers that ignore `robots.txt`, and people who guess `/admin`, do reach the gate.
+- Logs contain IP addresses and user agents. Request bodies are not logged.
+
+## How it works
+
+- **Replay.** Clients send their whole move list to `/internal-auth/verify`. The
+  server replays it to get the board, the score and the next piece, and stores no
+  game state. A posted `score` is ignored, and counted as `fake_score_posts`.
+- **No way in.** From 5,000 points the server deals only S and Z, mostly whichever
+  is worse for the current board. The solver in `tetris_test.go` never got past
+  6,660 in 5,000 games. That is evidence, not proof, so the real guarantee is that
+  no code grants access: a replay that reaches 10,000 gets "session expired".
+- **Wrong hints.** `/internal-auth/debug`, mentioned in an HTML comment, describes
+  game mechanics that do not exist.
+- **Cost.** An accessibility snapshot of the board is about 16 KB, and every cell
+  is rebuilt on each tick. Replaying a long game takes the server under 2 ms.
+  Trap paths allow 90 requests a minute per address.
+
+## Measuring
+
+No real AI agent has been tested against this yet, so there are no results to report.
+
+A session ends after 10 quiet minutes, or at shutdown. `stayed_seconds` runs from
+its first trap request to its last. A crash loses open sessions, but their
+individual `hit` lines remain. `robots` lines show which clients read
+`robots.txt` first, matched by `client`.
