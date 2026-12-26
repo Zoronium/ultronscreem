@@ -7,6 +7,10 @@ It lists decoy paths in `robots.txt`. Anything that requests one is redirected
 to a login gate, "Admin access: score 10,000 in Tetris", that never opens. All
 other traffic goes to your app unchanged. Standard library only.
 
+![Tetris login page reading "Access denied. Game over at 5120 of 10000"](docs/tetris-gate.png)
+
+The story behind it: [Someone tried to get into my VPS, so I built a trap out of Tetris](docs/blog.md).
+
 ## Run
 
 Needs Go 1.24 or newer. From a clone of this repo:
