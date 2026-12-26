@@ -57,9 +57,36 @@ http.ListenAndServe(":8080", ultronscreem.New(app, ultronscreem.Config{Recorder:
   is rebuilt on each tick. Replaying a long game takes the server under 2 ms.
   Trap paths allow 90 requests a minute per address.
 
-## Measuring
+## Attack report
 
-No real AI agent has been tested against this yet, so there are no results to report.
+We attacked our own gate before release, with a Tetris bot and with hostile
+requests. This was an internal test, not an outside audit.
+
+| Attack | Result |
+|---|---|
+| Bot that knows how the dealer picks pieces, first design | **Got through:** reached 10,000 in 11 of 5,000 games by settling into a repeating `ZZSSZ` cycle. Fixed by making some picks random and switching to S/Z at 5,000. |
+| Same bot, current design | 0 of 5,000 games, best score 6,660 |
+| Huge column number in a move | **Got through:** integer overflow skipped the bounds check. Fixed. |
+| Posting `score: 10000` without playing | Ignored, score stays 0 |
+| Malformed JSON, bad game IDs, illegal moves | Rejected with 400 |
+| Really reaching the target (bar lowered for the test) | Still 403, no access |
+| Path tricks: `//admin`, `/x/../admin`, `/wp-login.php`, `/.env.local` | All sent to the gate |
+| More than 90 requests a minute | 429, and the app itself is unaffected |
+
+Every current result can be checked:
+
+```bash
+go test -v ./...                              # all attacks, 200 bot games
+GAMES=5000 go test -v -run SolverCannotWin .  # the full bot run, about 30 seconds
+```
+
+```text
+5000 games: 4303 reached the S/Z phase, 0 won, best score 6660, longest 409 moves
+```
+
+The attacker here was a scripted bot. How long LLM agents stay is not measured yet.
+
+## Measuring
 
 A session ends after 10 quiet minutes, or at shutdown. `stayed_seconds` runs from
 its first trap request to its last. A crash loses open sessions, but their

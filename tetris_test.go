@@ -2,7 +2,9 @@ package ultronscreem
 
 import (
 	"encoding/binary"
+	"os"
 	"runtime"
+	"strconv"
 	"sync"
 	"testing"
 )
@@ -38,6 +40,9 @@ func TestSolverCannotWin(t *testing.T) {
 	games := 200
 	if testing.Short() {
 		games = 20
+	}
+	if n, err := strconv.Atoi(os.Getenv("GAMES")); err == nil && n > 0 {
+		games = n
 	}
 	type result struct {
 		score, moves int
